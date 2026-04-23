@@ -16,40 +16,28 @@ async def get_stats():
         pending = db.execute(text("SELECT COUNT(*) FROM sanitation_order WHERE status='Pending'")).scalar()
         in_progress = db.execute(text("SELECT COUNT(*) FROM sanitation_order WHERE status='In Progress'")).scalar()
         completed_this_week = db.execute(text(
-            "SELECT COUNT(*) FROM sanitation_order WHERE status='Completed' AND completed_at >= :week"
-        ), {"week": week_ago.isoformat()}).scalar()
+            "SELECT COUNT(*) FROM sanitation_order WHERE status='Completed' AND CONCAT(end_date, ' ', COALESCE(end_time, '00:00')) >= :week"
+        ), {"week": week_ago.strftime("%Y-%m-%d %H:%M")}).scalar()
 
-        # Type breakdown
         type_rows = db.execute(text(
             "SELECT sanitation_type, COUNT(*) as count FROM sanitation_order GROUP BY sanitation_type ORDER BY count DESC"
         )).fetchall()
         type_breakdown = [{"type": r[0], "count": r[1]} for r in type_rows]
 
-        # Daily volume (last 14 days)
-        daily_rows = db.execute(text(
-            "SELECT DATE(completed_at) as day, COUNT(*) as count "
-            "FROM sanitation_order WHERE status='Completed' AND completed_at >= :fourteen_days "
-            "GROUP BY DATE(completed_at) ORDER BY day"
-        ), {"fourteen_days": (now - timedelta(days=14)).isoformat()}).fetchall()
+        fourteen_days_ago = now - timedelta(days=14)
+        daily_q = "SELECT DATE(CONCAT(end_date, ' ', COALESCE(end_time, '00:00'))) as day, COUNT(*) as count FROM sanitation_order WHERE status='Completed' AND CONCAT(end_date, ' ', COALESCE(end_time, '00:00')) >= :fourteen_days GROUP BY DATE(CONCAT(end_date, ' ', COALESCE(end_time, '00:00'))) ORDER BY day"
+        daily_rows = db.execute(text(daily_q), {"fourteen_days": fourteen_days_ago.strftime("%Y-%m-%d %H:%M")}).fetchall()
         daily_volume = [{"date": str(r[0]), "count": r[1]} for r in daily_rows]
 
-        # Orders by asset group
-        group_rows = db.execute(text(
-            "SELECT ag.name, COUNT(so.id) as count "
-            "FROM sanitation_order so "
-            "JOIN asset_group ag ON so.asset_group_id = ag.id "
-            "GROUP BY ag.name ORDER BY count DESC"
-        )).fetchall()
+        group_q = "SELECT ag.group_name, COUNT(so.id) as count FROM sanitation_order so JOIN asset_group ag ON so.asset_group_id = ag.id GROUP BY ag.group_name ORDER BY count DESC"
+        group_rows = db.execute(text(group_q)).fetchall()
         orders_by_group = [{"group_name": r[0], "count": r[1]} for r in group_rows]
 
-        # Avg completion time by asset group (in minutes)
-        avg_rows = db.execute(text(
-            "SELECT ag.name, AVG(TIMESTAMPDIFF(MINUTE, so.started_at, so.completed_at)) as avg_min "
-            "FROM sanitation_order so "
-            "JOIN asset_group ag ON so.asset_group_id = ag.id "
-            "WHERE so.status='Completed' AND so.completed_at IS NOT NULL AND so.started_at IS NOT NULL "
-            "GROUP BY ag.name ORDER BY avg_min DESC"
-        )).fetchall()
+        avg_q = ("SELECT ag.group_name, AVG(TIMESTAMPDIFF(MINUTE, CONCAT(so.start_date, ' ', COALESCE(so.start_time, '00:00')), CONCAT(so.end_date, ' ', COALESCE(so.end_time, '00:00')))) as avg_min "
+                 "FROM sanitation_order so JOIN asset_group ag ON so.asset_group_id = ag.id "
+                 "WHERE so.status='Completed' AND so.start_date IS NOT NULL AND so.end_date IS NOT NULL "
+                 "GROUP BY ag.group_name ORDER BY avg_min DESC")
+        avg_rows = db.execute(text(avg_q)).fetchall()
         avg_time_by_group = [{"group_name": r[0], "avg_minutes": round(r[1] or 0, 1)} for r in avg_rows]
 
         return {

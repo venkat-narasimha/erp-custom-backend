@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter
 from pydantic import BaseModel
 from typing import Optional, List
 from sqlalchemy import text
@@ -9,7 +9,6 @@ router = APIRouter(prefix="/asset-groups", tags=["Asset Groups"])
 
 class AssetGroupCreate(BaseModel):
     group_name: str
-    assets: Optional[str] = None
     location: Optional[str] = None
     notes: Optional[str] = None
 
@@ -18,11 +17,11 @@ async def list_asset_groups():
     db = next(get_sanitation_db())
     try:
         rows = db.execute(text(
-            "SELECT id, group_name, assets, is_active, location, notes, created_at FROM asset_group ORDER BY group_name"
+            "SELECT id, group_name, is_active, location, notes, created_at FROM asset_group ORDER BY group_name"
         )).fetchall()
         return {"success": True, "data": [
-            {"id": r[0], "group_name": r[1], "assets": r[2], "is_active": bool(r[3]),
-             "location": r[4], "notes": r[5], "created_at": str(r[6])}
+            {"id": r[0], "group_name": r[1], "assets": [],
+             "is_active": bool(r[2]), "location": r[3], "notes": r[4], "created_at": str(r[5])}
             for r in rows
         ]} if rows else {"success": True, "data": []}
     finally:
@@ -32,20 +31,18 @@ async def list_asset_groups():
 async def get_asset_group(ag_id: str):
     db = next(get_sanitation_db())
     try:
-        # Group info
         row = db.execute(text(
-            "SELECT id, group_name, assets, is_active, location, notes, created_at FROM asset_group WHERE id=:id"
+            "SELECT id, group_name, is_active, location, notes, created_at FROM asset_group WHERE id=:id"
         ), {"id": ag_id}).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Not found")
 
         group = {
-            "id": row[0], "group_name": row[1], "assets": row[2],
-            "is_active": bool(row[3]), "location": row[4], "notes": row[5],
-            "created_at": str(row[6])
+            "id": row[0], "group_name": row[1], "assets": [],
+            "is_active": bool(row[2]), "location": row[3], "notes": row[4],
+            "created_at": str(row[5])
         }
 
-        # Stats — use start_date/end_date columns (not started_at/completed_at)
         stats = db.execute(text("""
             SELECT
                 COUNT(*) as total,
@@ -55,15 +52,16 @@ async def get_asset_group(ag_id: str):
             FROM sanitation_order WHERE asset_group_id=:id
         """), {"id": ag_id}).fetchone()
 
-        # Avg completion time — only completed orders with both start+end
         avg_row = db.execute(text("""
-            SELECT AVG(TIMESTAMPDIFF(MINUTE, CONCAT(start_date, ' ', COALESCE(start_time, '00:00')), CONCAT(end_date, ' ', COALESCE(end_time, '00:00'))))
+            SELECT AVG(TIMESTAMPDIFF(MINUTE,
+                CONCAT(start_date, ' ', COALESCE(start_time, '00:00')),
+                CONCAT(end_date, ' ', COALESCE(end_time, '00:00'))
+            ))
             FROM sanitation_order
             WHERE asset_group_id=:id AND status='Completed'
             AND start_date IS NOT NULL AND end_date IS NOT NULL
         """), {"id": ag_id}).fetchone()
 
-        # History — all orders for this group
         history_rows = db.execute(text("""
             SELECT id, so_number, production_order, sanitation_type, status,
                    allergen_triggered, created_at,
@@ -76,7 +74,6 @@ async def get_asset_group(ag_id: str):
             LIMIT 50
         """), {"id": ag_id}).fetchall()
 
-        # Allergen breakdown
         allergen_rows = db.execute(text("""
             SELECT allergen_triggered, COUNT(*) as cnt
             FROM sanitation_order
@@ -119,8 +116,8 @@ async def create_asset_group(payload: AssetGroupCreate):
     try:
         gid = str(uuid.uuid4())
         db.execute(text(
-            "INSERT INTO asset_group (id, group_name, assets, location, notes, is_active) VALUES (:id, :gn, :assets, :loc, :notes, 1)"
-        ), {"id": gid, "gn": payload.group_name, "assets": payload.assets, "loc": payload.location, "notes": payload.notes})
+            "INSERT INTO asset_group (id, group_name, location, notes, is_active) VALUES (:id, :gn, :loc, :notes, 1)"
+        ), {"id": gid, "gn": payload.group_name, "loc": payload.location, "notes": payload.notes})
         db.commit()
         return {"success": True, "id": gid}
     except Exception as e:
@@ -134,8 +131,8 @@ async def update_asset_group(ag_id: str, payload: AssetGroupCreate):
     db = next(get_sanitation_db())
     try:
         db.execute(text(
-            "UPDATE asset_group SET group_name=:gn, assets=:assets, location=:loc, notes=:notes WHERE id=:id"
-        ), {"gn": payload.group_name, "assets": payload.assets, "loc": payload.location, "notes": payload.notes, "id": ag_id})
+            "UPDATE asset_group SET group_name=:gn, location=:loc, notes=:notes WHERE id=:id"
+        ), {"gn": payload.group_name, "loc": payload.location, "notes": payload.notes, "id": ag_id})
         db.commit()
         return {"success": True}
     except Exception as e:
