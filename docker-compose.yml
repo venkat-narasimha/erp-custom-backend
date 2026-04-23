@@ -1,0 +1,44 @@
+version: '3.8'
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: erp_custom_apps_api
+    env_file:
+      - .env
+    networks:
+      - erp_custom_apps_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    expose:
+      - "8000"
+
+  nginx:
+    build:
+      context: ./nginx
+      dockerfile: Dockerfile
+    container_name: erp_custom_apps_nginx
+    ports:
+      - "8086:443"
+    volumes:
+      - /home/vijay/erpnext/ssl-certs:/etc/nginx/ssl:ro
+    depends_on:
+      - api
+    networks:
+      - erp_custom_apps_network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+networks:
+  erp_custom_apps_network:
+    external: true
