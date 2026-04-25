@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 from typing import Optional, List
 from sqlalchemy import text
@@ -16,12 +16,18 @@ class AssetGroupCreate(BaseModel):
 async def list_asset_groups():
     db = next(get_sanitation_db())
     try:
-        rows = db.execute(text(
-            "SELECT id, group_name, is_active, location, notes, created_at FROM asset_group ORDER BY group_name"
-        )).fetchall()
+        rows = db.execute(text("""
+            SELECT ag.id, ag.group_name, ag.is_active, ag.location, ag.notes, ag.created_at,
+                   COUNT(aga.id) as asset_count
+            FROM asset_group ag
+            LEFT JOIN asset_group_asset aga ON aga.asset_group_id = ag.id
+            GROUP BY ag.id
+            ORDER BY ag.group_name
+        """)).fetchall()
         return {"success": True, "data": [
-            {"id": r[0], "group_name": r[1], "assets": [],
-             "is_active": bool(r[2]), "location": r[3], "notes": r[4], "created_at": str(r[5])}
+            {"id": r[0], "group_name": r[1],
+             "is_active": bool(r[2]), "location": r[3], "notes": r[4], "created_at": str(r[5]),
+             "asset_count": r[6]}
             for r in rows
         ]} if rows else {"success": True, "data": []}
     finally:

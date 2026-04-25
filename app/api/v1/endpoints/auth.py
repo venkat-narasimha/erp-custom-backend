@@ -26,9 +26,11 @@ class LoginResponse(BaseModel):
 
 class MeResponse(BaseModel):
     username: str
+    full_name: str = ""
+    home_page: str = ""
 
 
-def require_auth(authorization: Optional[str] = Header(None)) -> str:
+def require_auth(authorization: Optional[str] = Header(None)) -> dict:
     if not authorization:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing auth")
     parts = authorization.split(" ", 1)
@@ -38,7 +40,7 @@ def require_auth(authorization: Optional[str] = Header(None)) -> str:
     session = validate_token(token)
     if not session:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid or expired session")
-    return session["username"]
+    return session
 
 
 def get_erp_sid(authorization: Optional[str] = Header(None)) -> str:
@@ -46,7 +48,7 @@ def get_erp_sid(authorization: Optional[str] = Header(None)) -> str:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing auth")
     parts = authorization.split(" ", 1)
     if len(parts) != 2:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid auth")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid auth format")
     sid = get_sid_for_token(parts[1])
     if not sid:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session expired")
@@ -76,5 +78,9 @@ async def auth_logout(authorization: Optional[str] = Header(None)):
 
 @router.get("/me", response_model=MeResponse)
 async def auth_me(authorization: Optional[str] = Header(None)):
-    username = require_auth(authorization)
-    return MeResponse(username=username)
+    session = require_auth(authorization)
+    return MeResponse(
+        username=session["username"],
+        full_name=session.get("full_name", ""),
+        home_page=session.get("home_page", ""),
+    )
