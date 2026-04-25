@@ -22,6 +22,7 @@ def wo_list():
             text("""
                 SELECT
                     wo.name,
+                    wo.qty,
                     wo.status,
                     wo.production_item,
                     wo.bom_no,
@@ -44,7 +45,7 @@ def wo_list():
 
         result = []
         for row in rows:
-            name, status, production_item, bom_no, asset_group, sequence, docstatus, end_date, bom_allergen_flag, bom_allergen_items = row
+            name, qty, status, production_item, bom_no, asset_group, sequence, docstatus, end_date, bom_allergen_flag, bom_allergen_items = row
             bom_allergen = bom_allergen_flag  # alias
 
             # Parse allergen items
@@ -93,6 +94,7 @@ def wo_list():
 
             result.append({
                 "work_order": name,
+                "qty": qty or 0,
                 "status": status,
                 "docstatus": docstatus,
                 "production_item": production_item,
