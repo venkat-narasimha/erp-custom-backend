@@ -201,7 +201,7 @@ def create_sanitation_order(db: Session, data: SanitationOrderCreate) -> Sanitat
     db.commit()
 
     row = db.execute(
-        text("SELECT * FROM sanitation_order WHERE id = :id"),
+        text("SELECT so.*, ag.group_name FROM sanitation_order so LEFT JOIN asset_group ag ON so.asset_group_id = ag.id WHERE so.id = :id"),
         {"id": order_id}
     ).fetchone()
 
@@ -216,7 +216,7 @@ def get_sanitation_orders(
     to_date: Optional[date] = None,
 ) -> SanitationOrderListResponse:
     """List sanitation orders with optional filters."""
-    query = "SELECT * FROM sanitation_order WHERE 1=1"
+    query = "SELECT so.*, ag.group_name FROM sanitation_order so LEFT JOIN asset_group ag ON so.asset_group_id = ag.id WHERE 1=1"
     params = {}
 
     if status:
@@ -242,7 +242,7 @@ def get_sanitation_orders(
 def get_sanitation_order(db: Session, order_id: str) -> Optional[SanitationOrderResponse]:
     """Get a single sanitation order by ID."""
     row = db.execute(
-        text("SELECT * FROM sanitation_order WHERE id = :id"),
+        text("SELECT so.*, ag.group_name FROM sanitation_order so LEFT JOIN asset_group ag ON so.asset_group_id = ag.id WHERE so.id = :id"),
         {"id": order_id}
     ).fetchone()
     return _row_to_sanitation_order(row) if row else None
@@ -404,6 +404,7 @@ def _row_to_sanitation_order(row) -> SanitationOrderResponse:
         completed_by=row.completed_by,
         created_at=row.created_at,
         updated_at=row.updated_at,
+        group_name=getattr(row, "group_name", None),
     )
 
 

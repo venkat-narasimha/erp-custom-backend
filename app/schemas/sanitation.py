@@ -123,6 +123,7 @@ class SanitationOrderResponse(SanitationOrderBase):
     id: str
     so_number: str
     created_at: datetime
+    group_name: Optional[str] = None
     updated_at: Optional[datetime] = None
 
     class Config:

@@ -44,7 +44,7 @@ class ERPNextService:
     def get_suppliers(self, limit: int = 100) -> List[SupplierBase]:
         query = text("""
             SELECT name, supplier_name, supplier_group
-            FROM  i JOIN  q ON i.parent = q.name`tabSupplier`
+            FROM `tabSupplier`
             ORDER BY creation DESC
             LIMIT :limit
         """)
@@ -65,8 +65,4 @@ class ERPNextService:
 
 
 def get_erpnext_service() -> ERPNextService:
-    service = ERPNextService()
-    try:
-        yield service
-    finally:
-        service._close()
+    return ERPNextService()

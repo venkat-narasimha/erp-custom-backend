@@ -25,10 +25,11 @@ def login(username: str, password: str) -> dict:
             f"{ERPNEXT_SITE}/api/method/login",
             json={"usr": username, "pwd": password},
             timeout=10,
+            allow_redirects=False,
         )
     except requests.exceptions.RequestException as e:
         logger.error(f"ERPNext login failed: {e}")
-        raise RequestException(f"Cannot reach ERPNext: {e}")
+        raise requests.exceptions.RequestException(f"Cannot reach ERPNext: {e}")
 
     if response.status_code not in (200, 417):
         raise ValueError(f"Login failed (status {response.status_code})")
